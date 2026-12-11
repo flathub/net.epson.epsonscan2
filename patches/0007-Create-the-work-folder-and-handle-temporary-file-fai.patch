@@ -1,0 +1,47 @@
+From 48fef00c71178f0c00840aa641335839a4f4ec1f Mon Sep 17 00:00:00 2001
+From: technewsguy <98487653+technewsguy@users.noreply.github.com>
+Date: Fri, 11 Dec 2026 16:18:49 -0500
+Subject: [PATCH 7/7] Create the work folder and handle temporary file failures
+
+ES_GetWorkTempPath() returned /tmp/epsonWork/_<pid>/ without creating it;
+only the network device dialog did. With a USB scanner, creating the
+temporary image file failed and Saving::DoProcess dereferenced the null
+CESFile. Create the folder on demand and report a write error instead of
+crashing if the file still cannot be created.
+
+Fixes https://github.com/flathub/net.epson.epsonscan2/issues/27
+---
+ src/Controller/Src/Filter/Saving.hpp | 10 ++++++++++
+ 1 file changed, 10 insertions(+)
+
+diff --git a/src/Controller/Src/Filter/Saving.hpp b/src/Controller/Src/Filter/Saving.hpp
+index 7df223b..8f320a3 100644
+--- a/src/Controller/Src/Filter/Saving.hpp
++++ b/src/Controller/Src/Filter/Saving.hpp
+@@ -109,6 +109,11 @@ namespace epsonscan
+ 					if (imgFormat == kSDIImageFormatRaw)
+ 					{
+ 					    file = CESFile::CreateTempFileInstanceWithPrefix(ES_CMN_FUNCS::PATH::ES_GetWorkTempPath(),  prefixStream.str(), CESFile::ES_OPEN_MODE_WRITE_PLUS);
++						if (file == nullptr)
++						{
++							SDI_TRACE_LOG("cannot create temporary file %d", ES_IMAGE_INFO::GetESImagePageCount(imageInfo));
++							throw RuntimeError("file write error", kSDIErrorWriteFile);
++						}
+ 						if(file->WriteData(inDataBuf) == false)
+ 						{
+ 							delete file;
+@@ -129,6 +134,11 @@ namespace epsonscan
+ 						}
+ 
+ 						file = CESFile::CreateTempFileInstanceWithPrefix(ES_CMN_FUNCS::PATH::ES_GetWorkTempPath(), prefixStream.str());
++						if (file == nullptr)
++						{
++							SDI_TRACE_LOG("cannot create temporary file %d", ES_IMAGE_INFO::GetESImagePageCount(imageInfo));
++							throw RuntimeError("file write error", kSDIErrorWriteFile);
++						}
+ 						file->CloseFile();
+ 
+ 						if(ffMgr.Write(inDataBuf, // input buffer  
+-- 
+2.55.0
+
