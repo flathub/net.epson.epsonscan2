@@ -29,6 +29,12 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="6.7.93.0" date="2026-04-09">
+      <description>
+        <p>Update to Epson Scan 2 6.7.93.0.</p>
+        <p>Fixed a crash right after scanning, and a crash when saving the scanned image.</p>
+      </description>
+    </release>
     <release version="6.7.82.0" date="2025-10-27">
       <description>
         <p>Added support for the following scanners: (Unknown)</p>

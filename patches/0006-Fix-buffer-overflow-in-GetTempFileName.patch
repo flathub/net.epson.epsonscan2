@@ -1,0 +1,77 @@
+From 28aab63119545f216e8ef00620b1c2fed7708e46 Mon Sep 17 00:00:00 2001
+From: technewsguy <98487653+technewsguy@users.noreply.github.com>
+Date: Fri, 11 Dec 2026 16:18:49 -0500
+Subject: [PATCH 6/7] Fix buffer overflow in GetTempFileName
+
+The buffer size was computed before ES_AddBackYen() appended the trailing
+separator, so with a directory such as "/tmp" the allocation was one byte
+short and _FORTIFY_SOURCE aborted in __strcat_chk right after every scan.
+Also treat mkstemp()'s -1 as the failure value instead of 0.
+
+Fixes https://github.com/flathub/net.epson.epsonscan2/issues/26
+---
+ src/CommonUtility/utils/PathUtils.cpp | 37 ++++++++++++++-------------
+ 1 file changed, 19 insertions(+), 18 deletions(-)
+
+diff --git a/src/CommonUtility/utils/PathUtils.cpp b/src/CommonUtility/utils/PathUtils.cpp
+index d71ed3f..357aba9 100644
+--- a/src/CommonUtility/utils/PathUtils.cpp
++++ b/src/CommonUtility/utils/PathUtils.cpp
+@@ -40,28 +40,25 @@ DWORD GetTempPath(DWORD nBufferLength, ESString& lpBuffer)
+ 
+ BOOL GetTempFileName(ESString DirName, ESString Prefix, LPTSTR TempFile)
+ {
+-
+-	size_t path_len = DirName.length() + Prefix.length() + strlen("XXXXXX");
+-	char *buf = (char *)malloc(path_len + 1);
+-
+-	buf[path_len] = 0;
++	// Add the trailing separator before measuring the path: measuring first left the
++	// buffer one byte short whenever DirName had no trailing "/" (e.g. "/tmp").
+ 	ES_CMN_FUNCS::PATH::ES_AddBackYen(DirName);
+-  	strcpy(buf, DirName.c_str());
+-  	strcat(buf, Prefix.c_str());
+-	strcat(buf, "XXXXXX");
+-
+- 	int fd = mkstemp(buf);
+-	if(!fd){
+-		free(buf);
+-	   	return FALSE;
++	std::string path = DirName + Prefix + "XXXXXX";
++	if (path.length() > MAX_PATH) {
++		return FALSE;	// callers pass a MAX_PATH+1 buffer
+ 	}
+- 	FILE* fp = fdopen(fd, "w");
+ 
+-	memcpy(TempFile, buf, path_len+1);
+- 	fclose(fp);
+-	free(buf);
++	std::vector<char> buf(path.begin(), path.end());
++	buf.push_back('\0');
+ 
+- 	return TRUE;
++	int fd = mkstemp(buf.data());
++	if (fd == -1) {		// mkstemp returns -1 on failure, never 0
++		return FALSE;
++	}
++	close(fd);
++
++	memcpy(TempFile, buf.data(), buf.size());
++	return TRUE;
+ }
+ #endif
+ 
+@@ -1118,6 +1115,10 @@ namespace ES_CMN_FUNCS
+ 			work_path = work_path + std::to_string(c_pid);
+ 			work_path = work_path + "/";
+ 
++			// The work folder was only created by the network device dialog, so with a
++			// USB scanner temporary files could not be created and saving crashed.
++			ES_MakeFolder(work_path);
++
+ 			return work_path;
+ 		}
+ 
+-- 
+2.55.0
+
